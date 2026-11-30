@@ -152,7 +152,7 @@ index e2ff3a242bb31..91c1ef0ded8f8 100644
 +void ieee80211_sta_set_aql_limits(struct ieee80211_sta *pubsta, u8 ac,
 +				  u32 low_us, u32 high_us)
 +{
-+	struct sta_info *sta = sta_from_pub(pubsta);
++	struct sta_info *sta = container_of(pubsta, struct sta_info, sta);
 +	struct ieee80211_local *local = sta->local;
 +	struct airtime_info *air_info;
 +
