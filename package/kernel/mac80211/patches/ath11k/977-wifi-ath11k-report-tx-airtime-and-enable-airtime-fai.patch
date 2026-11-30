@@ -1,3 +1,20 @@
+Subject: [PATCH ath-next v7 05/10] wifi: ath11k: report tx airtime and enable
+ airtime fairness
+Date: Sun, 29 Nov 2026 00:40:34 +0100
+Message-ID: <20261128234039.2255455-6-julius@bairaktaris.de>
+X-Mailer: git-send-email 2.53.0
+In-Reply-To: <20261128234039.2255455-1-julius@bairaktaris.de>
+References: <20261128234039.2255455-1-julius@bairaktaris.de>
+X-Mailing-List: linux-wireless@vger.kernel.org
+List-Id: <linux-wireless.vger.kernel.org>
+List-Post: <mailto:linux-wireless@vger.kernel.org>
+List-Help: <mailto:linux-wireless+help@vger.kernel.org>
+List-Subscribe: <mailto:linux-wireless+subscribe@vger.kernel.org>
+List-Unsubscribe: <mailto:linux-wireless+unsubscribe@vger.kernel.org>
+List-Owner: <mailto:linux-wireless+owner@vger.kernel.org>
+Precedence: list
+MIME-Version: 1.0
+
 mac80211 charges the airtime deficit only through
 ieee80211_sta_register_airtime(), which ath11k never calls, so with
 NL80211_EXT_FEATURE_AIRTIME_FAIRNESS alone every station stays in
@@ -18,6 +35,10 @@ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
+v7: no change
+v6: charge each user of a downlink OFDMA or MU-MIMO PPDU the PPDU
+duration divided by num_users; reported by Christopher Griffin
+
  drivers/net/wireless/ath/ath11k/dp_rx.c | 23 ++++++++++++++++++++++-
  drivers/net/wireless/ath/ath11k/mac.c   |  2 ++
  2 files changed, 24 insertions(+), 1 deletion(-)
@@ -72,10 +93,10 @@ index 6d95f7b343a55..777c56e416aed 100644
  
  	/* PPDU stats reported for mgmt packet doesn't have valid tx bytes.
 diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
-index 6f4462b7d3f15..eca16a151d068 100644
+index bf39005fb0ae4..244e2a5b27b1d 100644
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -10653,6 +10653,8 @@ static int __ath11k_mac_register(struct ath11k *ar)
+@@ -10656,6 +10656,8 @@ static int __ath11k_mac_register(struct ath11k *ar)
  
  	wiphy_ext_feature_set(ar->hw->wiphy, NL80211_EXT_FEATURE_CQM_RSSI_LIST);
  	wiphy_ext_feature_set(ar->hw->wiphy, NL80211_EXT_FEATURE_AQL);

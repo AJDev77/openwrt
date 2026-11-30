@@ -1,3 +1,19 @@
+Subject: [PATCH ath-next v7 06/10] wifi: ath11k: schedule TXQs from the driver
+Date: Sun, 29 Nov 2026 00:40:35 +0100
+Message-ID: <20261128234039.2255455-7-julius@bairaktaris.de>
+X-Mailer: git-send-email 2.53.0
+In-Reply-To: <20261128234039.2255455-1-julius@bairaktaris.de>
+References: <20261128234039.2255455-1-julius@bairaktaris.de>
+X-Mailing-List: linux-wireless@vger.kernel.org
+List-Id: <linux-wireless.vger.kernel.org>
+List-Post: <mailto:linux-wireless@vger.kernel.org>
+List-Help: <mailto:linux-wireless+help@vger.kernel.org>
+List-Subscribe: <mailto:linux-wireless+subscribe@vger.kernel.org>
+List-Unsubscribe: <mailto:linux-wireless+unsubscribe@vger.kernel.org>
+List-Owner: <mailto:linux-wireless+owner@vger.kernel.org>
+Precedence: list
+MIME-Version: 1.0
+
 The wake_tx_queue handler serves only the txq mac80211 passes it, so
 there is no deficit round robin between stations. Run the round in the
 driver: walk the access category's active txqs with
@@ -14,15 +30,17 @@ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
+v7: no change
+
  drivers/net/wireless/ath/ath11k/core.h |  5 +++
  drivers/net/wireless/ath/ath11k/mac.c  | 44 +++++++++++++++++++++++---
  2 files changed, 44 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
-index a0d725923ef24..40895d276de5f 100644
+index 7fa93df81a41d..9e81709b98099 100644
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -709,6 +709,11 @@ struct ath11k {
+@@ -711,6 +711,11 @@ struct ath11k {
  	 */
  	spinlock_t data_lock;
  
@@ -35,10 +53,10 @@ index a0d725923ef24..40895d276de5f 100644
  	/* should never be NULL; needed for regular htt rx */
  	struct ieee80211_channel *rx_channel;
 diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
-index eca16a151d068..226e1417ffe74 100644
+index 244e2a5b27b1d..0744d02b8dc84 100644
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -10078,13 +10078,12 @@ static int ath11k_mac_op_sta_state(struct ieee80211_hw *hw,
+@@ -10081,13 +10081,12 @@ static int ath11k_mac_op_sta_state(struct ieee80211_hw *hw,
  	return ret;
  }
  
@@ -54,7 +72,7 @@ index eca16a151d068..226e1417ffe74 100644
  	struct dp_tx_ring *tx_ring;
  	struct hal_srng *tcl_ring;
  	struct sk_buff *skb;
-@@ -10097,6 +10096,10 @@ static void ath11k_mac_op_wake_tx_queue(struct ieee80211_hw *hw,
+@@ -10100,6 +10099,10 @@ static void ath11k_mac_op_wake_tx_queue(struct ieee80211_hw *hw,
  	tx_ring = &ar->ab->dp.tx_ring[ring_id];
  	tcl_ring = &ar->ab->hal.srng_list[tx_ring->tcl_data_ring.ring_id];
  
@@ -65,7 +83,7 @@ index eca16a151d068..226e1417ffe74 100644
  	while (1) {
  		if (unlikely(test_bit(ATH11K_FLAG_CRASH_FLUSH,
  				      &ar->ab->dev_flags)))
-@@ -10110,7 +10113,7 @@ static void ath11k_mac_op_wake_tx_queue(struct ieee80211_hw *hw,
+@@ -10113,7 +10116,7 @@ static void ath11k_mac_op_wake_tx_queue(struct ieee80211_hw *hw,
  
  		if (num_free == 0) {
  			spin_unlock_bh(&tx_ring->wake_tx_lock);
@@ -74,7 +92,7 @@ index eca16a151d068..226e1417ffe74 100644
  		}
  
  		skb = ieee80211_tx_dequeue(hw, txq);
-@@ -10123,6 +10126,34 @@ static void ath11k_mac_op_wake_tx_queue(struct ieee80211_hw *hw,
+@@ -10126,6 +10129,34 @@ static void ath11k_mac_op_wake_tx_queue(struct ieee80211_hw *hw,
  
  		spin_unlock_bh(&tx_ring->wake_tx_lock);
  	}
@@ -109,7 +127,7 @@ index eca16a151d068..226e1417ffe74 100644
  }
  
  static const struct ieee80211_ops ath11k_ops = {
-@@ -10817,7 +10848,7 @@ int ath11k_mac_allocate(struct ath11k_base *ab)
+@@ -10820,7 +10851,7 @@ int ath11k_mac_allocate(struct ath11k_base *ab)
  	struct ath11k *ar;
  	struct ath11k_pdev *pdev;
  	int ret;
@@ -118,7 +136,7 @@ index eca16a151d068..226e1417ffe74 100644
  
  	if (test_bit(ATH11K_FLAG_REGISTERED, &ab->dev_flags))
  		return 0;
-@@ -10851,6 +10882,9 @@ int ath11k_mac_allocate(struct ath11k_base *ab)
+@@ -10854,6 +10885,9 @@ int ath11k_mac_allocate(struct ath11k_base *ab)
  
  		pdev->ar = ar;
  		spin_lock_init(&ar->data_lock);

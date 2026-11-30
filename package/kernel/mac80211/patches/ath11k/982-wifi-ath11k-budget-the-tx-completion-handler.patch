@@ -1,3 +1,20 @@
+Subject: [PATCH ath-next v7 10/10] wifi: ath11k: budget the tx completion
+ handler
+Date: Sun, 29 Nov 2026 00:40:39 +0100
+Message-ID: <20261128234039.2255455-11-julius@bairaktaris.de>
+X-Mailer: git-send-email 2.53.0
+In-Reply-To: <20261128234039.2255455-1-julius@bairaktaris.de>
+References: <20261128234039.2255455-1-julius@bairaktaris.de>
+X-Mailing-List: linux-wireless@vger.kernel.org
+List-Id: <linux-wireless.vger.kernel.org>
+List-Post: <mailto:linux-wireless@vger.kernel.org>
+List-Help: <mailto:linux-wireless+help@vger.kernel.org>
+List-Subscribe: <mailto:linux-wireless+subscribe@vger.kernel.org>
+List-Unsubscribe: <mailto:linux-wireless+unsubscribe@vger.kernel.org>
+List-Owner: <mailto:linux-wireless+owner@vger.kernel.org>
+Precedence: list
+MIME-Version: 1.0
+
 ath11k_dp_tx_completion_handler() reaps the whole release ring, and
 ath11k_dp_service_srng() charges none of it against the NAPI budget,
 unlike the receive handlers. Since the handler now ends in a scheduling
@@ -13,6 +30,8 @@ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
+v7: no change
+
  drivers/net/wireless/ath/ath11k/dp.c    | 10 ++++++++--
  drivers/net/wireless/ath/ath11k/dp_tx.c | 11 +++++++++--
  drivers/net/wireless/ath/ath11k/dp_tx.h |  3 ++-
@@ -40,10 +59,10 @@ index 615384a4bb75e..833feb981cfc0 100644
  
  	if (ab->hw_params.ring_mask->rx_err[grp_id]) {
 diff --git a/drivers/net/wireless/ath/ath11k/dp_tx.c b/drivers/net/wireless/ath/ath11k/dp_tx.c
-index 1c4cb98f89292..5c3ddc8aad41b 100644
+index e193aea6cf6f1..fc3e3cb8f8b29 100644
 --- a/drivers/net/wireless/ath/ath11k/dp_tx.c
 +++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
-@@ -765,7 +765,8 @@ static inline void ath11k_dp_tx_status_parse(struct ath11k_base *ab,
+@@ -846,7 +846,8 @@ static inline void ath11k_dp_tx_status_parse(struct ath11k_base *ab,
  		ts->rate_stats = 0;
  }
  
@@ -53,7 +72,7 @@ index 1c4cb98f89292..5c3ddc8aad41b 100644
  {
  	struct ath11k *ar;
  	struct ath11k_dp *dp = &ab->dp;
-@@ -775,6 +776,7 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
+@@ -856,6 +857,7 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
  	struct hal_tx_status ts = {};
  	struct dp_tx_ring *tx_ring = &dp->tx_ring[ring_id];
  	unsigned long push = 0;
@@ -61,7 +80,7 @@ index 1c4cb98f89292..5c3ddc8aad41b 100644
  	u32 *desc;
  	u32 msdu_id;
  	u8 mac_id, i;
-@@ -803,10 +805,13 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
+@@ -884,10 +886,13 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
  
  	spin_unlock_bh(&status_ring->lock);
  
@@ -76,7 +95,7 @@ index 1c4cb98f89292..5c3ddc8aad41b 100644
  		tx_ring->tx_status_tail =
  			ATH11K_TX_COMPL_NEXT(tx_ring->tx_status_tail);
  		tx_status = &tx_ring->tx_status[tx_ring->tx_status_tail];
-@@ -864,6 +869,8 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
+@@ -945,6 +950,8 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
  	for_each_set_bit(i, &push, ab->num_radios * IEEE80211_NUM_ACS)
  		ath11k_mac_tx_push_pending(ab->pdevs[i / IEEE80211_NUM_ACS].ar,
  					   i % IEEE80211_NUM_ACS);
@@ -86,7 +105,7 @@ index 1c4cb98f89292..5c3ddc8aad41b 100644
  
  int ath11k_dp_tx_send_reo_cmd(struct ath11k_base *ab, struct dp_rx_tid *rx_tid,
 diff --git a/drivers/net/wireless/ath/ath11k/dp_tx.h b/drivers/net/wireless/ath/ath11k/dp_tx.h
-index f82df5d2f6033..760251c68b933 100644
+index 54c6f7363dcec..9d2cb2a2a1e16 100644
 --- a/drivers/net/wireless/ath/ath11k/dp_tx.h
 +++ b/drivers/net/wireless/ath/ath11k/dp_tx.h
 @@ -22,7 +22,8 @@ int ath11k_dp_tx_htt_h2t_ver_req_msg(struct ath11k_base *ab);
@@ -97,5 +116,5 @@ index f82df5d2f6033..760251c68b933 100644
 +int ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id,
 +				    int budget);
  void ath11k_dp_tx_free_pending(struct ath11k_base *ab);
- int ath11k_dp_tx_send_reo_cmd(struct ath11k_base *ab, struct dp_rx_tid *rx_tid,
- 			      enum hal_reo_cmd_type type,
+ void ath11k_dp_tx_drop(struct ath11k *ar, struct ieee80211_sta *sta,
+ 		       struct sk_buff *msdu);

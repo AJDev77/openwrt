@@ -1,3 +1,20 @@
+Subject: [PATCH ath-next v7 01/10] wifi: ath11k: free tx skbs through
+ ieee80211_free_txskb()
+Date: Sun, 29 Nov 2026 00:40:30 +0100
+Message-ID: <20261128234039.2255455-2-julius@bairaktaris.de>
+X-Mailer: git-send-email 2.53.0
+In-Reply-To: <20261128234039.2255455-1-julius@bairaktaris.de>
+References: <20261128234039.2255455-1-julius@bairaktaris.de>
+X-Mailing-List: linux-wireless@vger.kernel.org
+List-Id: <linux-wireless.vger.kernel.org>
+List-Post: <mailto:linux-wireless@vger.kernel.org>
+List-Help: <mailto:linux-wireless+help@vger.kernel.org>
+List-Subscribe: <mailto:linux-wireless+subscribe@vger.kernel.org>
+List-Unsubscribe: <mailto:linux-wireless+unsubscribe@vger.kernel.org>
+List-Owner: <mailto:linux-wireless+owner@vger.kernel.org>
+Precedence: list
+MIME-Version: 1.0
+
 ath11k_dp_tx_free_txbuf(), reached for the HTT REINJ and INSPECT
 statuses, frees the frame with dev_kfree_skb_any(), unlike every other
 tx completion path in dp_tx.c, and so does ath11k_dp_free() for the
@@ -5,9 +22,12 @@ frames in flight when firmware recovery tears the rings down. This leaks
 the tx status clone and idr entry mac80211 keeps for a frame whose
 socket asked for status, as commit 29d15589f084 ("wifi: ath11k: Cleanup
 mac80211 references on failure during tx_complete") fixed on three
-sibling paths. With NL80211_EXT_FEATURE_AQL, set by the next patch, it
-also keeps the frame's airtime charge, which ieee80211_restart_hw() does
-not reset, and an access category at its limit is never scheduled again.
+sibling paths. With NL80211_EXT_FEATURE_AQL, set later in this series,
+it also keeps the frame's airtime charge, which ieee80211_restart_hw()
+does not reset, and a station whose charge reaches its limit is no
+longer dequeued in that access category. ieee80211_free_txskb() returns
+the charge of an 802.11 frame to the station it finds from the header;
+the next patch passes the station of an encap offloaded frame.
 
 Free the REINJ and INSPECT frame with ieee80211_free_txskb(), and return
 the frames in flight to mac80211 in ath11k_core_reconfigure_on_crash()
@@ -20,6 +40,9 @@ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
 Fixes: d5c65159f289 ("ath11k: driver for Qualcomm IEEE 802.11ax devices")
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
+v7: commit message: the next patch returns the charge of an encap frame
+v6: return the frames in flight to mac80211 on firmware recovery
+
  drivers/net/wireless/ath/ath11k/core.c  |  1 +
  drivers/net/wireless/ath/ath11k/dp_tx.c | 39 ++++++++++++++++++++++++-
  drivers/net/wireless/ath/ath11k/dp_tx.h |  1 +

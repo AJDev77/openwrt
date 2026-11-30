@@ -1,3 +1,19 @@
+Subject: [PATCH ath-next v7 03/10] wifi: ath11k: enable airtime queue limits
+Date: Sun, 29 Nov 2026 00:40:32 +0100
+Message-ID: <20261128234039.2255455-4-julius@bairaktaris.de>
+X-Mailer: git-send-email 2.53.0
+In-Reply-To: <20261128234039.2255455-1-julius@bairaktaris.de>
+References: <20261128234039.2255455-1-julius@bairaktaris.de>
+X-Mailing-List: linux-wireless@vger.kernel.org
+List-Id: <linux-wireless.vger.kernel.org>
+List-Post: <mailto:linux-wireless@vger.kernel.org>
+List-Help: <mailto:linux-wireless+help@vger.kernel.org>
+List-Subscribe: <mailto:linux-wireless+subscribe@vger.kernel.org>
+List-Unsubscribe: <mailto:linux-wireless+unsubscribe@vger.kernel.org>
+List-Owner: <mailto:linux-wireless+owner@vger.kernel.org>
+Precedence: list
+MIME-Version: 1.0
+
 Without NL80211_EXT_FEATURE_AQL, mac80211 applies no airtime queue limit,
 and a saturated download moves every queued frame into the hardware TX
 rings. Set the bit. mac80211 estimates each frame's airtime from the
@@ -14,15 +30,19 @@ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
+v7: no change
+v6: report the tx completion rate on single pdev chips, which stayed at
+the 4 us airtime floor
+
  drivers/net/wireless/ath/ath11k/dp_tx.c | 6 ++++++
  drivers/net/wireless/ath/ath11k/mac.c   | 1 +
  2 files changed, 7 insertions(+)
 
 diff --git a/drivers/net/wireless/ath/ath11k/dp_tx.c b/drivers/net/wireless/ath/ath11k/dp_tx.c
-index 0e3b4e836001f..081e79d3759c5 100644
+index 25a91681a2192..d4c98a2459ff0 100644
 --- a/drivers/net/wireless/ath/ath11k/dp_tx.c
 +++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
-@@ -578,6 +578,12 @@ void ath11k_dp_tx_update_txcompl(struct ath11k *ar, struct hal_tx_status *ts)
+@@ -650,6 +650,12 @@ void ath11k_dp_tx_update_txcompl(struct ath11k *ar, struct hal_tx_status *ts)
  			ath11k_mac_he_ru_tones_to_nl80211_he_ru_alloc(ru_tones);
  	}
  
@@ -36,10 +56,10 @@ index 0e3b4e836001f..081e79d3759c5 100644
  		ath11k_debugfs_sta_add_tx_stats(arsta, peer_stats, rate_idx);
  
 diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
-index 90a0404a101a1..6f4462b7d3f15 100644
+index ec92c825f809c..bf39005fb0ae4 100644
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -10652,6 +10652,7 @@ static int __ath11k_mac_register(struct ath11k *ar)
+@@ -10655,6 +10655,7 @@ static int __ath11k_mac_register(struct ath11k *ar)
  	ar->hw->sta_data_size = sizeof(struct ath11k_sta);
  
  	wiphy_ext_feature_set(ar->hw->wiphy, NL80211_EXT_FEATURE_CQM_RSSI_LIST);

@@ -1,3 +1,20 @@
+Subject: [PATCH ath-next v7 08/10] wifi: ath11k: charge received airtime to
+ the station deficit
+Date: Sun, 29 Nov 2026 00:40:37 +0100
+Message-ID: <20261128234039.2255455-9-julius@bairaktaris.de>
+X-Mailer: git-send-email 2.53.0
+In-Reply-To: <20261128234039.2255455-1-julius@bairaktaris.de>
+References: <20261128234039.2255455-1-julius@bairaktaris.de>
+X-Mailing-List: linux-wireless@vger.kernel.org
+List-Id: <linux-wireless.vger.kernel.org>
+List-Post: <mailto:linux-wireless@vger.kernel.org>
+List-Help: <mailto:linux-wireless+help@vger.kernel.org>
+List-Subscribe: <mailto:linux-wireless+subscribe@vger.kernel.org>
+List-Unsubscribe: <mailto:linux-wireless+unsubscribe@vger.kernel.org>
+List-Owner: <mailto:linux-wireless+owner@vger.kernel.org>
+Precedence: list
+MIME-Version: 1.0
+
 mac80211 charges received airtime to the same deficit, as AIRTIME_USE_RX
 is set by default, but ath11k reports none. Register each received
 PPDU's duration, which ath11k already adds to rx_duration, once against
@@ -14,6 +31,9 @@ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
+v7: no change
+v6: register rx airtime under ab->base_lock
+
  drivers/net/wireless/ath/ath11k/dp_rx.c | 11 +++++++++++
  drivers/net/wireless/ath/ath11k/mac.c   |  1 +
  2 files changed, 12 insertions(+)
@@ -48,7 +68,7 @@ index 777c56e416aed..1e4080caaa80d 100644
  			trace_ath11k_htt_rxdesc(ar, skb->data, log_type, rx_buf_sz);
  
 diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
-index 4527ab6977d04..d17f80cbcdb5d 100644
+index 5312f0d8faf34..461f06336bea7 100644
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
 @@ -229,6 +229,7 @@ ath11k_phymodes[NUM_NL80211_BANDS][ATH11K_CHAN_WIDTH_NUM] = {

@@ -1,3 +1,20 @@
+Subject: [PATCH ath-next v7 09/10] wifi: ath11k: stop a scheduling round when
+ the hardware is full
+Date: Sun, 29 Nov 2026 00:40:38 +0100
+Message-ID: <20261128234039.2255455-10-julius@bairaktaris.de>
+X-Mailer: git-send-email 2.53.0
+In-Reply-To: <20261128234039.2255455-1-julius@bairaktaris.de>
+References: <20261128234039.2255455-1-julius@bairaktaris.de>
+X-Mailing-List: linux-wireless@vger.kernel.org
+List-Id: <linux-wireless.vger.kernel.org>
+List-Post: <mailto:linux-wireless@vger.kernel.org>
+List-Help: <mailto:linux-wireless+help@vger.kernel.org>
+List-Subscribe: <mailto:linux-wireless+subscribe@vger.kernel.org>
+List-Unsubscribe: <mailto:linux-wireless+unsubscribe@vger.kernel.org>
+List-Owner: <mailto:linux-wireless+owner@vger.kernel.org>
+Precedence: list
+MIME-Version: 1.0
+
 A round dequeues a frame from mac80211 before ath11k_dp_tx() can refuse
 it, and ath11k_mac_tx() then frees it. ath11k_dp_tx() returns -ENOSPC
 when the ring's MSDU idr, DP_TX_IDR_SIZE - 1 ids, is full and -ENOMEM
@@ -24,6 +41,12 @@ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
+v7: no change
+v6: end a round also when the ring's MSDU idr is full (reported by
+Christopher Griffin); end a round only while a frame is pending and mark
+the access category before reading the pending counts; drop the
+management queue from the commit message
+
  drivers/net/wireless/ath/ath11k/core.h  |  2 +
  drivers/net/wireless/ath/ath11k/dp.c    |  1 +
  drivers/net/wireless/ath/ath11k/dp.h    |  6 ++-
@@ -33,10 +56,10 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  6 files changed, 103 insertions(+), 16 deletions(-)
 
 diff --git a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
-index 40895d276de5f..8b7bfb0cefcf2 100644
+index 9e81709b98099..d28e0c043f5ed 100644
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -713,6 +713,8 @@ struct ath11k {
+@@ -715,6 +715,8 @@ struct ath11k {
  	 * other contexts that drive it
  	 */
  	spinlock_t txq_lock[IEEE80211_NUM_ACS];
@@ -76,7 +99,7 @@ index 6d99501aa269c..bf7439e8b37d0 100644
  	spinlock_t wake_tx_lock;
  	struct hal_wbm_release_ring *tx_status;
 diff --git a/drivers/net/wireless/ath/ath11k/dp_tx.c b/drivers/net/wireless/ath/ath11k/dp_tx.c
-index 0cdc0493f10d2..1c4cb98f89292 100644
+index d4c6367f6d79e..e193aea6cf6f1 100644
 --- a/drivers/net/wireless/ath/ath11k/dp_tx.c
 +++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
 @@ -79,6 +79,35 @@ enum hal_encrypt_type ath11k_dp_tx_get_encrypt_type(u32 cipher)
@@ -135,7 +158,7 @@ index 0cdc0493f10d2..1c4cb98f89292 100644
  	spin_unlock_bh(&tx_ring->tx_idr_lock);
  
  	if (tcl_ring_retry)
-@@ -294,7 +325,7 @@ static void ath11k_dp_tx_free_txbuf(struct ath11k_base *ab, u8 mac_id,
+@@ -354,7 +385,7 @@ static void ath11k_dp_tx_free_txbuf(struct ath11k_base *ab, u8 mac_id,
  	struct ath11k_skb_cb *skb_cb;
  
  	spin_lock(&tx_ring->tx_idr_lock);
@@ -144,7 +167,7 @@ index 0cdc0493f10d2..1c4cb98f89292 100644
  	spin_unlock(&tx_ring->tx_idr_lock);
  
  	if (unlikely(!msdu)) {
-@@ -338,7 +369,7 @@ void ath11k_dp_tx_free_pending(struct ath11k_base *ab)
+@@ -400,7 +431,7 @@ void ath11k_dp_tx_free_pending(struct ath11k_base *ab)
  
  		spin_lock_bh(&tx_ring->tx_idr_lock);
  		idr_for_each_entry(&tx_ring->txbuf_idr, msdu, msdu_id) {
@@ -153,8 +176,8 @@ index 0cdc0493f10d2..1c4cb98f89292 100644
  			__skb_queue_tail(&pending, msdu);
  		}
  		spin_unlock_bh(&tx_ring->tx_idr_lock);
-@@ -366,7 +397,7 @@ ath11k_dp_tx_htt_tx_complete_buf(struct ath11k_base *ab,
- 	struct ath11k_peer *peer;
+@@ -433,7 +464,7 @@ ath11k_dp_tx_htt_tx_complete_buf(struct ath11k_base *ab,
+ 	u8 flags;
  
  	spin_lock(&tx_ring->tx_idr_lock);
 -	msdu = idr_remove(&tx_ring->txbuf_idr, ts->msdu_id);
@@ -162,7 +185,7 @@ index 0cdc0493f10d2..1c4cb98f89292 100644
  	spin_unlock(&tx_ring->tx_idr_lock);
  
  	if (unlikely(!msdu)) {
-@@ -795,7 +826,7 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
+@@ -876,7 +907,7 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
  		}
  
  		spin_lock(&tx_ring->tx_idr_lock);
@@ -171,7 +194,7 @@ index 0cdc0493f10d2..1c4cb98f89292 100644
  		if (unlikely(!msdu)) {
  			ath11k_warn(ab, "tx completion for unknown msdu_id %d\n",
  				    msdu_id);
-@@ -818,8 +849,18 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
+@@ -899,8 +930,18 @@ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id)
  	/* A completion returns the airtime the frame was charged, which is
  	 * what an airtime-limited station in that access category is waiting
  	 * on. The arrivals that would otherwise start a round are themselves
@@ -192,7 +215,7 @@ index 0cdc0493f10d2..1c4cb98f89292 100644
  		ath11k_mac_tx_push_pending(ab->pdevs[i / IEEE80211_NUM_ACS].ar,
  					   i % IEEE80211_NUM_ACS);
 diff --git a/drivers/net/wireless/ath/ath11k/dp_tx.h b/drivers/net/wireless/ath/ath11k/dp_tx.h
-index 9a26de411e83a..f82df5d2f6033 100644
+index 977cb48de7c0a..54c6f7363dcec 100644
 --- a/drivers/net/wireless/ath/ath11k/dp_tx.h
 +++ b/drivers/net/wireless/ath/ath11k/dp_tx.h
 @@ -21,6 +21,7 @@ void ath11k_dp_tx_update_txcompl(struct ath11k *ar, struct hal_tx_status *ts);
@@ -202,9 +225,9 @@ index 9a26de411e83a..f82df5d2f6033 100644
 +bool ath11k_dp_tx_idr_has_room(struct dp_tx_ring *tx_ring);
  void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id);
  void ath11k_dp_tx_free_pending(struct ath11k_base *ab);
- int ath11k_dp_tx_send_reo_cmd(struct ath11k_base *ab, struct dp_rx_tid *rx_tid,
+ void ath11k_dp_tx_drop(struct ath11k *ar, struct ieee80211_sta *sta,
 diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
-index d17f80cbcdb5d..a0f1451a8fafe 100644
+index 461f06336bea7..e82efca9ac8d7 100644
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
 @@ -6519,9 +6519,9 @@ static int ath11k_mac_mgmt_tx(struct ath11k *ar, struct sk_buff *skb,
@@ -228,10 +251,10 @@ index d17f80cbcdb5d..a0f1451a8fafe 100644
 +		return ret;
  	}
  
- 	if (control->sta)
-@@ -6564,6 +6564,15 @@ static void ath11k_mac_op_tx(struct ieee80211_hw *hw,
+ 	if (control->sta) {
+@@ -6567,6 +6567,15 @@ static void ath11k_mac_op_tx(struct ieee80211_hw *hw,
  		ath11k_warn(ar->ab, "failed to transmit frame %d\n", ret);
- 		ieee80211_free_txskb(ar->hw, skb);
+ 		ath11k_dp_tx_drop(ar, control->sta, skb);
  	}
 +
 +	return ret;
@@ -245,7 +268,7 @@ index d17f80cbcdb5d..a0f1451a8fafe 100644
  }
  
  void ath11k_mac_drain_tx(struct ath11k *ar)
-@@ -10079,6 +10088,26 @@ static int ath11k_mac_op_sta_state(struct ieee80211_hw *hw,
+@@ -10082,6 +10091,26 @@ static int ath11k_mac_op_sta_state(struct ieee80211_hw *hw,
  	return ret;
  }
  
@@ -272,7 +295,7 @@ index d17f80cbcdb5d..a0f1451a8fafe 100644
  static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
  {
  	struct ieee80211_tx_control control = {
-@@ -10090,6 +10119,7 @@ static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
+@@ -10093,6 +10122,7 @@ static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
  	struct sk_buff *skb;
  	u32 ring_selector;
  	int num_free;
@@ -280,7 +303,7 @@ index d17f80cbcdb5d..a0f1451a8fafe 100644
  	u8 ring_id;
  
  	ring_selector = ar->ab->hw_params.hw_ops->get_ring_selector(txq->ac);
-@@ -10099,7 +10129,9 @@ static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
+@@ -10102,7 +10132,9 @@ static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
  
  	/* ieee80211_tx_dequeue() applies the airtime queue limit, so a
  	 * selection ends where that limit binds or the queue empties. A full
@@ -291,7 +314,7 @@ index d17f80cbcdb5d..a0f1451a8fafe 100644
  	 */
  	while (1) {
  		if (unlikely(test_bit(ATH11K_FLAG_CRASH_FLUSH,
-@@ -10112,9 +10144,11 @@ static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
+@@ -10115,9 +10147,11 @@ static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
  		num_free = ath11k_hal_srng_src_num_free(ar->ab, tcl_ring, true);
  		spin_unlock_bh(&tcl_ring->lock);
  
@@ -305,7 +328,7 @@ index d17f80cbcdb5d..a0f1451a8fafe 100644
  		}
  
  		skb = ieee80211_tx_dequeue(hw, txq);
-@@ -10123,9 +10157,13 @@ static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
+@@ -10126,9 +10160,13 @@ static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
  			break;
  		}
  

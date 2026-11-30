@@ -1,3 +1,20 @@
+Subject: [PATCH ath-next v7 04/10] wifi: ath11k: report the pending tx MSDU
+ count in soc_dp_stats
+Date: Sun, 29 Nov 2026 00:40:33 +0100
+Message-ID: <20261128234039.2255455-5-julius@bairaktaris.de>
+X-Mailer: git-send-email 2.53.0
+In-Reply-To: <20261128234039.2255455-1-julius@bairaktaris.de>
+References: <20261128234039.2255455-1-julius@bairaktaris.de>
+X-Mailing-List: linux-wireless@vger.kernel.org
+List-Id: <linux-wireless.vger.kernel.org>
+List-Post: <mailto:linux-wireless@vger.kernel.org>
+List-Help: <mailto:linux-wireless+help@vger.kernel.org>
+List-Subscribe: <mailto:linux-wireless+subscribe@vger.kernel.org>
+List-Unsubscribe: <mailto:linux-wireless+unsubscribe@vger.kernel.org>
+List-Owner: <mailto:linux-wireless+owner@vger.kernel.org>
+Precedence: list
+MIME-Version: 1.0
+
 Nothing shows ar->dp.num_tx_pending, the MSDUs the hardware has not
 completed. Print it per radio in soc_dp_stats. Divided into the pending
 airtime in a station's aql file, it gives the airtime AQL charges per
@@ -7,6 +24,8 @@ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
+v7: no change
+
  drivers/net/wireless/ath/ath11k/debugfs.c | 10 ++++++++++
  1 file changed, 10 insertions(+)
 
